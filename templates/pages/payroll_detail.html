@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Detalle de nomina{% endblock %}
+{% block page_section %}Detalle de nómina{% endblock %}
+{% block content %}
+<section>
+  <a class="back-link" href="{{ url_for('dashboard') }}">← Volver al resumen</a>
+  <div class="page-heading detail-heading">
+    <div>
+      <p class="eyebrow">DETALLE DEL RECIBO</p>
+      <h1>Nómina {{ payroll["period_start"] }} — {{ payroll["period_end"] }}</h1>
+      <p class="lead">Fecha de pago: {{ payroll["payment_date"] or "No detectada" }}</p>
+    </div>
+    <span class="status-badge"><span></span> Procesada</span>
+  </div>
+  <div class="totals detail-totals">
+    <article class="stat-card stat-gross"><span class="stat-label">Percepciones</span><strong>${{ "%.2f"|format(payroll["gross_amount"]) }}</strong></article>
+    <article class="stat-card stat-deductions"><span class="stat-label">Deducciones</span><strong>${{ "%.2f"|format(payroll["deductions_amount"]) }}</strong></article>
+    <article class="stat-card stat-net"><span class="stat-label">Neto recibido</span><strong>${{ "%.2f"|format(payroll["net_amount"]) }}</strong></article>
+  </div>
+  <section class="panel">
+    <div class="panel-heading">
+      <div><h2>Conceptos detectados</h2><p>Desglose de percepciones y deducciones</p></div>
+      <span class="count-badge">{{ concepts|length }} conceptos</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Tipo</th><th>Código</th><th>Concepto</th><th>Dato</th><th>Importe</th></tr>
+        </thead>
+        <tbody>
+          {% for concept in concepts %}
+          <tr>
+            <td><span class="type-badge {{ 'type-income' if concept['kind'] == 'perception' else 'type-deduction' }}">{{ "Percepción" if concept["kind"] == "perception" else "Deducción" }}</span></td>
+            <td class="code-cell">{{ concept["code"] or "—" }}</td>
+            <td class="amount-strong">{{ concept["name"] }}</td>
+            <td>{{ concept["quantity"] or "—" }}</td>
+            <td class="amount-strong">${{ "%.2f"|format(concept["amount"]) }}</td>
+          </tr>
+          {% else %}
+          <tr><td class="empty-state" colspan="5">No se detectaron conceptos en este recibo.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+{% endblock %}

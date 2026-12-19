@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Mis finanzas{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark" aria-hidden="true">$</span>
+        <span>Mis finanzas</span>
+      </a>
+      <p class="sidebar-label">MI ESPACIO</p>
+      <nav class="side-nav" aria-label="Navegación principal">
+        <a class="side-link {{ 'side-link-active' if request.endpoint == 'dashboard' else '' }}" href="{{ url_for('dashboard') }}#budget"><span aria-hidden="true">▦</span> Presupuesto</a>
+        <a class="side-link" href="{{ url_for('dashboard') }}#payrolls"><span aria-hidden="true">▤</span> Nóminas</a>
+        <a class="side-link {{ 'side-link-active' if request.endpoint == 'upload_payroll' else '' }}" href="{{ url_for('upload_payroll') }}"><span aria-hidden="true">＋</span> Importar nómina</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="local-dot" aria-hidden="true"></span>
+        <span><strong>Modo local</strong><small>Información guardada en este equipo</small></span>
+      </div>
+    </aside>
+    <div class="app-main">
+      <header class="topbar">
+        <span class="topbar-context">Finanzas personales <span>/</span> <strong>{% block page_section %}Resumen{% endblock %}</strong></span>
+        <a class="nav-action" href="{{ url_for('upload_payroll') }}">＋ Nueva nómina</a>
+      </header>
+      <main class="page-shell">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack" aria-live="polite">
+              {% for category, message in messages %}
+                <p class="flash-message flash-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="footer">Tus finanzas, claras y bajo tu control.</footer>
+    </div>
+  </div>
+</body>
+</html>

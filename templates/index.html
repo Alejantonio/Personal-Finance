@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Mis finanzas{% endblock %}
+{% block content %}
+<section>
+  <div class="page-heading" id="budget">
+    <div>
+      <p class="eyebrow">PRESUPUESTO</p>
+      <h1>Presupuesto mensual</h1>
+      <p class="lead">Asigna tu ingreso a categorías y mantén cada gasto bajo control.</p>
+    </div>
+    <a class="button button-primary" href="{{ url_for('upload_payroll') }}">＋ <span>Agregar nómina</span></a>
+  </div>
+  <div class="sync-notice {{ 'sync-warning' if sync_result.errors else 'sync-success' }}" role="status">
+    <span class="sync-indicator" aria-hidden="true">{{ "!" if sync_result.errors else "✓" }}</span>
+    <div>
+      <strong>
+        {% if sync_result.imported %}
+          Se agregaron {{ sync_result.imported }} nóminas nuevas
+        {% elif sync_result.errors %}
+          No se pudo completar la revisión de la carpeta
+        {% else %}
+          Carpeta revisada: {{ sync_result.checked }} recibos encontrados
+        {% endif %}
+      </strong>
+      <p>
+        {% if sync_result.imported %}
+          Los totales ya incluyen los recibos nuevos. Los archivos repetidos no se vuelven a sumar.
+        {% elif not sync_result.errors %}
+          Los recibos nuevos se agregarán automáticamente al volver a este resumen.
+        {% endif %}
+      </p>
+      {% for error in sync_result.errors[:3] %}
+        <p class="sync-error">{{ error }}</p>
+      {% endfor %}
+      {% if sync_result.errors|length > 3 %}
+        <p class="sync-error">Y {{ sync_result.errors|length - 3 }} archivo(s) más con problemas.</p>
+      {% endif %}
+    </div>
+  </div>
+  <section class="budget-section">
+    <div class="budget-heading">
+      <div>
+        <p class="eyebrow">PRESUPUESTO POR SOBRES · MXN</p>
+        <h2>Tu presupuesto mensual</h2>
+        <p class="lead">Asigna el ingreso neto a categorías y descuenta tus gastos de cada sobre.</p>
+      </div>
+      <form class="month-picker" method="get" action="{{ url_for('dashboard') }}">
+        <a class="month-arrow" href="{{ url_for('dashboard', month=previous_month) }}" aria-label="Mes anterior">‹</a>
+        <label class="sr-only" for="budget-month">Mes del presupuesto</label>
+        <input id="budget-month" type="month" name="month" value="{{ budget.month }}">
+        <button class="month-arrow" type="submit" aria-label="Ver mes seleccionado">→</button>
+        <a class="month-arrow" href="{{ url_for('dashboard', month=next_month) }}" aria-label="Mes siguiente">›</a>
+      </form>
+    </div>
+    <div class="budget-summary">
+      <article class="budget-summary-card">
+        <span>Ingreso neto del mes</span>
+        <strong>${{ "%.2f"|format(budget.income) }} MXN</strong>
+        <small>Según la fecha de pago de tus nóminas</small>
+      </article>
+      <article class="budget-summary-card">
+        <span>Asignado a sobres</span>
+        <strong>${{ "%.2f"|format(budget.allocated) }} MXN</strong>
+        <small>Dinero con un propósito</small>
+      </article>
+      <article class="budget-summary-card {{ 'unassigned-negative' if budget.unassigned < 0 else '' }}">
+        <span>Por asignar</span>
+        <strong>${{ "%.2f"|format(budget.unassigned) }} MXN</strong>
+        <small>Disponible para distribuir</small>
+      </article>
+      <article class="budget-summary-card">
+        <span>Gastado este mes</span>
+        <strong>${{ "%.2f"|format(budget.spent) }} MXN</strong>
+        <small>Gastos registrados manualmente</small>
+      </article>
+    </div>
+    <div class="budget-grid">
+      <section class="panel envelope-panel">
+        <div class="panel-heading">
+          <div><h2>Sobres por categoría</h2><p>Define cuánto quieres reservar para cada tipo de gasto.</p></div>
+          <span class="count-badge">{{ budget.categories|length }} categorías</span>
+        </div>
+        <div class="envelope-list">
+          {% for category in budget.categories %}
+          <article class="envelope-row">
+            <div class="envelope-info">
+              <strong>{{ category.name }}</strong>
+              <span>${{ "%.2f"|format(category.spent) }} gastado de ${{ "%.2f"|format(category.allocated) }} MXN</span>
+              <div class="progress-track" role="progressbar" aria-label="Porcentaje gastado en {{ category.name }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [((category.spent_cents * 100 / category.allocated_cents)|round|int), 100]|min if category.allocated_cents else 0 }}">
+                {% if category.allocated_cents %}
+                <span class="progress-fill {{ 'progress-over' if category.spent_cents > category.allocated_cents else '' }}" style="width: {{ [((category.spent_cents * 100 / category.allocated_cents)|round|int), 100]|min }}%"></span>
+                {% else %}
+                <span class="progress-fill" style="width: 0%"></span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="envelope-remaining {{ 'remaining-negative' if category.remaining < 0 else '' }}">
+              <small>Disponible</small>
+              <strong>${{ "%.2f"|format(category.remaining) }}</strong>
+            </div>
+            <form class="allocation-form" method="post" action="{{ url_for('save_budget_allocation') }}">
+              <input type="hidden" name="month" value="{{ budget.month }}">
+              <input type="hidden" name="category_id" value="{{ category.id }}">
+              <label class="sr-only" for="allocation-{{ category.id }}">Asignar a {{ category.name }} en MXN</label>
+              <span class="currency-prefix">$</span>
+              <input id="allocation-{{ category.id }}" name="amount" type="number" min="0" step="0.01" value="{{ '%.2f'|format(category.allocated) if category.allocated else '' }}" placeholder="0.00" required>
+              <button type="submit">Guardar</button>
+            </form>
+          </article>
+          {% endfor %}
+        </div>
+        <form class="add-category-form" method="post" action="{{ url_for('add_budget_category') }}">
+          <input type="hidden" name="month" value="{{ budget.month }}">
+          <label for="new-category">Crear categoría</label>
+          <input id="new-category" name="name" type="text" maxlength="40" placeholder="Ej. Mascotas" required>
+          <button class="button button-secondary" type="submit">＋ Agregar sobre</button>
+        </form>
+      </section>
+      <div class="budget-side">
+        <section class="panel expense-panel">
+          <div class="panel-heading">
+            <div><h2>Registrar gasto</h2><p>Se descontará del sobre que elijas.</p></div>
+          </div>
+          <form class="expense-form" method="post" action="{{ url_for('add_budget_expense') }}">
+            <input type="hidden" name="month" value="{{ budget.month }}">
+            <label for="expense-description">Descripción</label>
+            <input id="expense-description" name="description" type="text" maxlength="120" placeholder="Ej. Despensa" required>
+            <div class="form-two-columns">
+              <div>
+                <label for="expense-amount">Importe (MXN)</label>
+                <input id="expense-amount" name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
+              </div>
+              <div>
+                <label for="expense-date">Fecha</label>
+                <input id="expense-date" name="spent_on" type="date" value="{{ default_expense_date }}" required>
+              </div>
+            </div>
+            <label for="expense-category">Sobre</label>
+            <select id="expense-category" name="category_id" required>
+              {% for category in budget.categories %}
+              <option value="{{ category.id }}">{{ category.name }}</option>
+              {% endfor %}
+            </select>
+            <button class="button button-primary button-full" type="submit">Guardar gasto</button>
+          </form>
+        </section>
+        <section class="panel expense-history">
+          <div class="panel-heading">
+            <div><h2>Movimientos del mes</h2><p>{{ budget.expenses|length }} gastos registrados</p></div>
+          </div>
+          {% if budget.expenses %}
+          <ul class="expense-list">
+            {% for expense in budget.expenses[:8] %}
+            <li>
+              <span class="expense-icon" aria-hidden="true">−</span>
+              <span class="expense-description"><strong>{{ expense.description }}</strong><small>{{ expense.category }} · {{ expense.spent_on }}</small></span>
+              <strong class="expense-amount">-${{ "%.2f"|format(expense.amount_cents / 100) }}</strong>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="no-expenses">Todavía no hay gastos registrados para este mes.</p>
+          {% endif %}
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="payroll-summary" aria-label="Acumulados históricos">
+    <div class="payroll-summary-heading">
+      <h2>Acumulado de nóminas</h2>
+      <span>Todos los recibos importados</span>
+    </div>
+    <div class="totals">
+      <article class="stat-card stat-gross">
+        <span class="stat-label">Percepciones</span>
+        <strong>${{ "%.2f"|format(totals["gross"]) }} MXN</strong>
+      </article>
+      <article class="stat-card stat-deductions">
+        <span class="stat-label">Deducciones</span>
+        <strong>${{ "%.2f"|format(totals["deductions"]) }} MXN</strong>
+      </article>
+      <article class="stat-card stat-net">
+        <span class="stat-label">Neto recibido</span>
+        <strong>${{ "%.2f"|format(totals["net"]) }} MXN</strong>
+      </article>
+    </div>
+  </section>
+  <section class="panel payroll-panel" id="payrolls">
+    <div class="panel-heading">
+      <div>
+        <h2>Historial de nóminas</h2>
+        <p>Recibos que has importado</p>
+      </div>
+      <span class="count-badge">{{ payrolls|length }} recibos</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Periodo</th><th>Percepciones</th><th>Deducciones</th><th>Neto recibido</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for payroll in payrolls %}
+          <tr>
+            <td><a class="period-link" href="{{ url_for('payroll_detail', payroll_id=payroll['id']) }}">{{ payroll["period_start"] }} <span>—</span> {{ payroll["period_end"] }}</a></td>
+            <td>${{ "%.2f"|format(payroll["gross_amount"]) }}</td>
+            <td class="amount-muted">${{ "%.2f"|format(payroll["deductions_amount"]) }}</td>
+            <td class="amount-strong">${{ "%.2f"|format(payroll["net_amount"]) }}</td>
+            <td><a class="row-link" aria-label="Ver detalle de la nómina" href="{{ url_for('payroll_detail', payroll_id=payroll['id']) }}">Ver detalle&nbsp; →</a></td>
+          </tr>
+          {% else %}
+          <tr><td class="empty-state" colspan="5"><span class="empty-icon" aria-hidden="true">＋</span><strong>Aún no hay nóminas</strong><span>Importa tu primer recibo para ver aquí el resumen.</span><a class="button button-secondary" href="{{ url_for('upload_payroll') }}">Importar recibo PDF</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+{% endblock %}
